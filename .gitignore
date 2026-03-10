@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .DS_Store
 venv/
+
+# Generated codelab output (hosted on Netlify separately)
+agrialert-multi-agent/
+
+# Local Netlify folder
+.netlify

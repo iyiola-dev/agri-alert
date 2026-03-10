@@ -20,27 +20,27 @@ Duration: 3
 User Query
     │
     ▼
-┌─────────────┐
-│ Orchestrator │── parses query, fans out to agents, merges results
-└─────┬───────┘
-      │ concurrent dispatch (ThreadPoolExecutor)
- ┌────┼────────┬──────────┐
- ▼    ▼        ▼          ▼
-Diag  Treat  Market    Weather
-Agent Agent  Agent      Agent
- │    │        │          │
- └────┼────────┼──────────┘
-      ▼
-┌─────────────┐
-│  Synthesizer │── merges all outputs into farmer-friendly report
-└─────────────┘
+┌─────────────────────┐
+│ agrialert_orchestrator │ ← Root ADK Agent
+│ (root_agent)          │   delegates via sub_agents
+└──────────┬────────────┘
+           │  ADK sub_agents
+  ┌────────┼────────┬──────────┐
+  ▼        ▼        ▼          ▼
+Diag    Treat    Market    Weather
+Agent   Agent    Agent      Agent
+  │        │        │          │
+  └────────┼────────┼──────────┘
+           ▼
+   Synthesized report
+   (final response from root agent)
 ```
 
 ### What you'll learn
 - How to design a multi-agent system with specialized roles
-- Fan-out / fan-in concurrency pattern in Python
+- Using Google ADK's `Agent`, `Runner`, and `sub_agents` for orchestration
 - Calling the Gemini API with system instructions
-- Building an orchestrator that coordinates independent agents
+- Building an ADK orchestrator that delegates to specialist agents
 
 ### What you'll need
 - A Google Cloud account (free tier works)
@@ -119,7 +119,6 @@ from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, Part
 
 APP_NAME = "agrialert"
-session_service = InMemorySessionService()
 ```
 
 `InMemorySessionService` stores the conversation state between agent turns — ADK handles this automatically.
@@ -165,8 +164,13 @@ root_agent = Agent(
         "3. Transfer to market_agent — get input costs in NGN\n"
         "4. Transfer to weather_agent — get timing and weather advice\n\n"
         "After collecting all four responses, synthesize everything into a single "
-        "farmer-friendly report: What's Wrong, How to Fix It, What to Buy & Cost, "
-        "When to Apply, Quick Summary. Keep it under 400 words."
+        "farmer-friendly report with these sections:\n"
+        "  **What's Wrong** — the diagnosis\n"
+        "  **How to Fix It** — treatment steps\n"
+        "  **What to Buy & Cost** — inputs with NGN prices\n"
+        "  **When to Apply** — timing advice\n"
+        "  **Quick Summary** — 2-3 bullet points\n\n"
+        "Keep the final report under 400 words. Use plain, simple language."
     ),
     sub_agents=[diagnosis_agent, treatment_agent, market_agent, weather_agent],
 )
@@ -178,23 +182,36 @@ root_agent = Agent(
 ### Run with the ADK Runner
 
 ```python
+session_service = InMemorySessionService()
+
+
 async def _run_async(query: str) -> dict:
     session = await session_service.create_session(
         app_name=APP_NAME, user_id="demo_user"
     )
-    runner = Runner(agent=root_agent, app_name=APP_NAME, session_service=session_service)
+    runner = Runner(
+        agent=root_agent, app_name=APP_NAME, session_service=session_service
+    )
     message = Content(parts=[Part(text=query)])
     final_report = ""
+    agent_events = []
 
     async for event in runner.run_async(
         user_id="demo_user", session_id=session.id, new_message=message
     ):
+        if hasattr(event, "author") and event.author:
+            agent_events.append(event.author)
+
         if event.is_final_response() and event.content:
             for part in event.content.parts:
                 if hasattr(part, "text") and part.text:
                     final_report += part.text
 
-    return {"query": query, "report": final_report}
+    return {
+        "query": query,
+        "report": final_report,
+        "agents_called": list(dict.fromkeys(agent_events)),
+    }
 
 
 def orchestrate(query: str) -> dict:
@@ -203,7 +220,7 @@ def orchestrate(query: str) -> dict:
 ```
 
 > aside positive
-> **Event-driven architecture:** ADK's `runner.run_async()` yields events — agent transfers, tool calls, intermediate responses, and the final answer. You only need `is_final_response()` for the report, but you can inspect every step.
+> **Event-driven architecture:** ADK's `runner.run_async()` yields events — agent transfers, tool calls, intermediate responses, and the final answer. We track `event.author` to know which agents ran, and use `is_final_response()` for the synthesized report.
 
 ## Build the Web Interface
 Duration: 5
