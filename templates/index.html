@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriAlert — Multi-Agent Crop Intelligence (ADK)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f0; color: #1a1a1a; }
+
+        .header {
+            background: linear-gradient(135deg, #2e7d32, #66bb6a);
+            color: white; padding: 2rem; text-align: center;
+        }
+        .header h1 { font-size: 2rem; margin-bottom: 0.3rem; }
+        .header p { opacity: 0.9; font-size: 0.95rem; }
+
+        .container { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+
+        /* Input Section */
+        .input-section {
+            background: white; border-radius: 12px; padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 2rem;
+        }
+        .input-section textarea {
+            width: 100%; min-height: 100px; border: 2px solid #e0e0e0;
+            border-radius: 8px; padding: 1rem; font-size: 1rem; resize: vertical;
+            font-family: inherit; transition: border-color 0.2s;
+        }
+        .input-section textarea:focus { outline: none; border-color: #2e7d32; }
+        .input-section button {
+            margin-top: 1rem; background: #2e7d32; color: white; border: none;
+            padding: 0.8rem 2rem; border-radius: 8px; font-size: 1rem;
+            cursor: pointer; transition: background 0.2s; font-weight: 600;
+        }
+        .input-section button:hover { background: #1b5e20; }
+        .input-section button:disabled { background: #aaa; cursor: not-allowed; }
+
+        /* Agent Pipeline */
+        .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
+        .agent-card {
+            background: white; border-radius: 10px; padding: 1rem;
+            text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+            border-top: 4px solid #e0e0e0; transition: all 0.3s;
+        }
+        .agent-card.running { border-top-color: #ff9800; }
+        .agent-card.running .agent-icon { animation: pulse 1s infinite; }
+        .agent-card.done { border-top-color: #2e7d32; }
+        .agent-card.skipped { border-top-color: #e0e0e0; opacity: 0.5; }
+        .agent-card .agent-icon { font-size: 2rem; margin-bottom: 0.5rem; }
+        .agent-card .agent-name { font-weight: 600; font-size: 0.85rem; }
+        .agent-card .agent-time { font-size: 0.75rem; color: #888; margin-top: 0.3rem; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* Orchestrator visualization */
+        .orchestrator-bar {
+            background: white; border-radius: 10px; padding: 1rem 1.5rem;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 2rem;
+            display: flex; align-items: center; gap: 1rem;
+        }
+        .orchestrator-bar .orch-icon { font-size: 1.5rem; }
+        .orchestrator-bar .orch-label { font-weight: 600; }
+        .orchestrator-bar .orch-status { color: #666; font-size: 0.9rem; margin-left: auto; }
+
+        /* Report */
+        .report-section {
+            background: white; border-radius: 12px; padding: 2rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: none;
+        }
+        .report-section h2 { color: #2e7d32; margin-bottom: 1rem; }
+        .report-content {
+            line-height: 1.7; white-space: pre-wrap; font-size: 0.95rem;
+        }
+
+        /* Agent raw results (collapsible) */
+        .raw-results { margin-top: 1.5rem; }
+        .raw-toggle {
+            background: none; border: 1px solid #ddd; padding: 0.5rem 1rem;
+            border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: #666;
+        }
+        .raw-content {
+            display: none; margin-top: 1rem; background: #f5f5f5;
+            border-radius: 8px; padding: 1rem; font-size: 0.8rem;
+            font-family: monospace; white-space: pre-wrap; max-height: 400px;
+            overflow-y: auto;
+        }
+
+        /* Example queries */
+        .examples { margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        .example-btn {
+            background: #e8f5e9; border: 1px solid #c8e6c9; padding: 0.4rem 0.8rem;
+            border-radius: 20px; font-size: 0.8rem; cursor: pointer; transition: background 0.2s;
+        }
+        .example-btn:hover { background: #c8e6c9; }
+
+        @media (max-width: 600px) {
+            .pipeline { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>AgriAlert</h1>
+    <p>Multi-Agent Crop & Market Intelligence — powered by Google ADK</p>
+</div>
+
+<div class="container">
+
+    <!-- Input -->
+    <div class="input-section">
+        <textarea id="query" placeholder="Describe your crop problem... e.g. 'My tomato leaves have yellow spots and are curling. The fruits have dark patches. I'm in Ilorin, Kwara State.'"></textarea>
+        <div class="examples">
+            <span class="example-btn" onclick="useExample(this)">Tomato leaf curl with yellow spots</span>
+            <span class="example-btn" onclick="useExample(this)">Cassava leaves turning brown and wilting</span>
+            <span class="example-btn" onclick="useExample(this)">Maize stalks falling over, white mold at base</span>
+            <span class="example-btn" onclick="useExample(this)">Rice paddy has brown hoppers destroying leaves</span>
+        </div>
+        <button id="analyzeBtn" onclick="analyze()">Analyze with AI Agents</button>
+    </div>
+
+    <!-- Orchestrator -->
+    <div class="orchestrator-bar" id="orchestrator" style="display:none;">
+        <span class="orch-icon">🎛️</span>
+        <span class="orch-label">Orchestrator</span>
+        <span class="orch-status" id="orchStatus">Dispatching agents...</span>
+    </div>
+
+    <!-- Agent Pipeline -->
+    <div class="pipeline" id="pipeline" style="display:none;">
+        <div class="agent-card" id="card-diagnosis">
+            <div class="agent-icon">🔬</div>
+            <div class="agent-name">Diagnosis Agent</div>
+            <div class="agent-time" id="time-diagnosis"></div>
+        </div>
+        <div class="agent-card" id="card-treatment">
+            <div class="agent-icon">💊</div>
+            <div class="agent-name">Treatment Agent</div>
+            <div class="agent-time" id="time-treatment"></div>
+        </div>
+        <div class="agent-card" id="card-market">
+            <div class="agent-icon">🏪</div>
+            <div class="agent-name">Market Agent</div>
+            <div class="agent-time" id="time-market"></div>
+        </div>
+        <div class="agent-card" id="card-weather">
+            <div class="agent-icon">🌦️</div>
+            <div class="agent-name">Weather Agent</div>
+            <div class="agent-time" id="time-weather"></div>
+        </div>
+    </div>
+
+    <!-- Report -->
+    <div class="report-section" id="reportSection">
+        <h2>AgriAlert Report</h2>
+        <div class="report-content" id="reportContent"></div>
+        <div class="raw-results">
+            <button class="raw-toggle" onclick="toggleRaw()">Show Raw Agent Outputs</button>
+            <div class="raw-content" id="rawContent"></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+function useExample(el) {
+    document.getElementById('query').value = el.textContent;
+}
+
+async function analyze() {
+    const query = document.getElementById('query').value.trim();
+    if (!query) return;
+
+    const btn = document.getElementById('analyzeBtn');
+    btn.disabled = true;
+    btn.textContent = 'Agents working...';
+
+    // Show pipeline
+    document.getElementById('orchestrator').style.display = 'flex';
+    document.getElementById('pipeline').style.display = 'grid';
+    document.getElementById('reportSection').style.display = 'none';
+    document.getElementById('orchStatus').textContent = 'Dispatching agents concurrently...';
+
+    // Set all cards to running
+    const agents = ['diagnosis', 'treatment', 'market', 'weather'];
+    agents.forEach(a => {
+        document.getElementById('card-' + a).className = 'agent-card running';
+        document.getElementById('time-' + a).textContent = 'working...';
+    });
+
+    try {
+        const startTime = Date.now();
+        const res = await fetch('/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query })
+        });
+        const data = await res.json();
+        const totalTime = ((Date.now() - startTime) / 1000).toFixed(1);
+
+        if (data.error) {
+            alert('Error: ' + data.error);
+            btn.disabled = false;
+            btn.textContent = 'Analyze with AI Agents';
+            return;
+        }
+
+        // ADK returns agents_called — mark each card done/skipped
+        const agentMap = {
+            'diagnosis_agent': 'diagnosis',
+            'treatment_agent': 'treatment',
+            'market_agent': 'market',
+            'weather_agent': 'weather',
+            'agrialert_orchestrator': null  // root agent, no card
+        };
+        const called = new Set(data.agents_called || []);
+
+        for (const [adkName, cardName] of Object.entries(agentMap)) {
+            if (!cardName) continue;
+            const card = document.getElementById('card-' + cardName);
+            const timeEl = document.getElementById('time-' + cardName);
+            if (card) {
+                if (called.has(adkName)) {
+                    card.className = 'agent-card done';
+                    timeEl.textContent = '✓ delegated';
+                } else {
+                    card.className = 'agent-card skipped';
+                    timeEl.textContent = '';
+                }
+            }
+        }
+
+        // Update orchestrator
+        document.getElementById('orchStatus').textContent =
+            `ADK orchestration complete in ${totalTime}s — ${called.size - 1} agents delegated`;
+
+        // Show report
+        document.getElementById('reportContent').textContent = data.report || 'No report generated.';
+        document.getElementById('reportSection').style.display = 'block';
+
+        // Show agents called in raw section
+        document.getElementById('rawContent').textContent =
+            `Agents called by ADK:\n${(data.agents_called || []).join(' → ')}`;
+
+    } catch (err) {
+        alert('Request failed: ' + err.message);
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Analyze with AI Agents';
+}
+
+function toggleRaw() {
+    const raw = document.getElementById('rawContent');
+    raw.style.display = raw.style.display === 'none' ? 'block' : 'none';
+}
+</script>
+
+</body>
+</html>
